@@ -9,6 +9,7 @@ import br.com.condomais.condominio.repository.ApartamentoRepository;
 import br.com.condomais.core.exception.ConflitoException;
 import br.com.condomais.core.exception.RecursoNaoEncontradoException;
 import br.com.condomais.core.security.UsuarioAutenticado;
+import br.com.condomais.portaria.dto.DestinatarioEncomendaDTO;
 import br.com.condomais.portaria.dto.RegistroEncomendaDTO;
 import br.com.condomais.portaria.dto.RetiradaEncomendaDTO;
 import br.com.condomais.portaria.model.Encomenda;
@@ -326,6 +327,81 @@ class EncomendaServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> service.registrarRetirada(aberta.getId(), new RetiradaEncomendaDTO(" ", null, null), auth(porteiro)));
         assertThrows(IllegalArgumentException.class, () -> service.registrarRetirada(aberta.getId(), null, auth(porteiro)));
+        verify(encomendaRepository, never()).save(any());
+    }
+
+    // ---------------------------------------------------------------------
+    // Destinatários (leitura da etiqueta) e escolha do morador no recebimento
+    // ---------------------------------------------------------------------
+
+    @Test
+    void portariaListaOsDestinatariosDoCondominioDoToken() {
+        var semTorre = unidade("7", null);
+        var admin = usuario("ADMIN", "Síndica Marta", semTorre); // o ADMIN que mora no condomínio também recebe encomenda
+        when(usuarioRepository.listarDestinatariosAtivosDoCondominio(condominio.getId())).thenReturn(List.of(morador, admin));
+
+        var lista = service.listarDestinatarios(auth(porteiro));
+
+        assertEquals(2, lista.size());
+        assertEquals("Morador 101", lista.get(0).nome());
+        assertEquals("101", lista.get(0).apartamentoNumero());
+        assertEquals(unidade101.getId(), lista.get(0).apartamentoId());
+        assertEquals("Torre A", lista.get(0).torreNome());
+        // Modelo EDIFICIO/unidade sem torre: torre nula, sem quebrar
+        assertNull(lista.get(1).torreId());
+        assertNull(lista.get(1).torreNome());
+        // O condomínio vem do token, nunca de parâmetro: só ele é consultado
+        verify(usuarioRepository).listarDestinatariosAtivosDoCondominio(condominio.getId());
+        verifyNoMoreInteractions(usuarioRepository);
+    }
+
+    @Test
+    void destinatarioNaoExpoeDadosPessoais() {
+        var campos = java.util.Arrays.stream(DestinatarioEncomendaDTO.class.getRecordComponents())
+                .map(java.lang.reflect.RecordComponent::getName).toList();
+        assertEquals(List.of("usuarioId", "nome", "apartamentoId", "apartamentoNumero", "torreId", "torreNome"), campos);
+    }
+
+    @Test
+    void soAPortariaListaOsDestinatarios() {
+        // ADMIN só consulta a portaria, MORADOR não opera: os dois (e o perfil antigo) recebem 403 sem tocar no banco
+        for (var perfil : List.of("ADMIN", "Administrador", "MORADOR")) {
+            var outro = usuario(perfil, "Outro", unidade101);
+            assertThrows(SecurityException.class, () -> service.listarDestinatarios(auth(outro)));
+        }
+        verifyNoInteractions(usuarioRepository);
+    }
+
+    @Test
+    void portariaEscolheOMoradorDaUnidadeNoRecebimento() {
+        var inquilino = usuario("MORADOR", "Inquilino 101", unidade101);
+        when(apartamentoRepository.findByIdAndCondominioId(unidade101.getId(), condominio.getId())).thenReturn(Optional.of(unidade101));
+        when(usuarioRepository.findById(porteiro.getId())).thenReturn(Optional.of(porteiro));
+        when(usuarioRepository.listarMoradoresAtivosDaUnidade(unidade101.getId())).thenReturn(List.of(morador, inquilino));
+        when(encomendaRepository.save(any(Encomenda.class))).thenAnswer(i -> i.getArgument(0));
+
+        var resposta = service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), "BR1", null, inquilino.getId()), auth(porteiro));
+
+        assertEquals("Inquilino 101", resposta.moradorNome());
+    }
+
+    @Test
+    void moradorDeOutraUnidadeOuInativoNaoServeDeDestinatario() {
+        var deOutraUnidade = usuario("MORADOR", "Morador 102", unidade102);
+        when(apartamentoRepository.findByIdAndCondominioId(unidade101.getId(), condominio.getId())).thenReturn(Optional.of(unidade101));
+        when(usuarioRepository.findById(porteiro.getId())).thenReturn(Optional.of(porteiro));
+        // A lista da unidade só traz ativos: quem não está nela (outra unidade, outro condomínio, inativo) é recusado
+        when(usuarioRepository.listarMoradoresAtivosDaUnidade(unidade101.getId())).thenReturn(List.of(morador));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), "BR1", null, deOutraUnidade.getId()), auth(porteiro)));
+        verify(encomendaRepository, never()).save(any());
+    }
+
+    @Test
+    void moradorSemApartamentoNaoEhAceito() {
+        assertThrows(IllegalArgumentException.class,
+                () -> service.registrarRecebimento(new RegistroEncomendaDTO(null, "BR1", null, morador.getId()), auth(porteiro)));
         verify(encomendaRepository, never()).save(any());
     }
 }
