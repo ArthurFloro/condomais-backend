@@ -6,6 +6,7 @@ import br.com.condomais.condominio.repository.ApartamentoRepository;
 import br.com.condomais.core.exception.ConflitoException;
 import br.com.condomais.core.exception.RecursoNaoEncontradoException;
 import br.com.condomais.core.security.UsuarioAutenticado;
+import br.com.condomais.portaria.dto.DestinatarioEncomendaDTO;
 import br.com.condomais.portaria.dto.EncomendaResponseDTO;
 import br.com.condomais.portaria.dto.RegistroEncomendaDTO;
 import br.com.condomais.portaria.dto.RetiradaEncomendaDTO;
@@ -69,6 +70,15 @@ public class EncomendaService {
                 .filter(e -> !semDestinatario || e.getApartamento() == null)
                 .filter(e -> trecho.isEmpty() || normalizarCodigo(e.getCodigoIdentificacao()).contains(trecho))
                 .map(EncomendaResponseDTO::from)
+                .toList();
+    }
+
+    // Auxiliar do registro por foto da etiqueta: só a portaria (que registra) precisa da lista, e só do próprio condomínio (token)
+    @Transactional(readOnly = true)
+    public List<DestinatarioEncomendaDTO> listarDestinatarios(UsuarioAutenticado auth) {
+        exigirPortaria(auth);
+        return usuarioRepository.listarDestinatariosAtivosDoCondominio(auth.getCondominioId()).stream()
+                .map(DestinatarioEncomendaDTO::from)
                 .toList();
     }
 
