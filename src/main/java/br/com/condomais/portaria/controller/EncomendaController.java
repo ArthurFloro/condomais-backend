@@ -1,6 +1,7 @@
 package br.com.condomais.portaria.controller;
 
 import br.com.condomais.core.security.UsuarioAutenticado;
+import br.com.condomais.portaria.dto.DestinatarioEncomendaDTO;
 import br.com.condomais.portaria.dto.EncomendaResponseDTO;
 import br.com.condomais.portaria.dto.RegistroEncomendaDTO;
 import br.com.condomais.portaria.dto.RetiradaEncomendaDTO;
@@ -38,6 +39,15 @@ public class EncomendaController {
                                                              @RequestParam(required = false) String codigo,
                                                              @RequestParam(defaultValue = "false") boolean semDestinatario) {
         return ResponseEntity.ok(encomendaService.listar(status, apartamentoId, codigo, semDestinatario, getUsuarioLogado()));
+    }
+
+    @GetMapping("/destinatarios")
+    @Operation(
+            summary = "Listar possíveis destinatários (portaria)",
+            description = "Moradores ativos do condomínio com unidade (inclui o administrador que mora no condomínio), por ordem de nome, com unidade e torre. Serve para a portaria casar o nome lido na etiqueta com um morador. Só a portaria (403 para os demais); nunca traz CPF, e-mail ou telefone."
+    )
+    public ResponseEntity<List<DestinatarioEncomendaDTO>> listarDestinatarios() {
+        return ResponseEntity.ok(encomendaService.listarDestinatarios(getUsuarioLogado()));
     }
 
     @GetMapping("/{id}")
