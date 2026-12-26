@@ -113,10 +113,21 @@ public class EncomendaService {
         // Destinatário: um morador ativo da unidade, de preferência o proprietário (Usuario.apartamento).
         // Unidade sem morador cadastrado fica sem destinatário; a encomenda continua visível para a unidade.
         // TODO: Aqui faremos a integração com o Módulo 4 para disparar a Notificação ao morador
+        // Quando a portaria já sabe quem é (nome lido na etiqueta), moradorId escolhe entre os moradores ativos da
+        // própria unidade; qualquer outro id (de outra unidade ou condomínio, inativo) é recusado, nunca ignorado.
+        if (dados.moradorId() != null && apartamento == null) {
+            throw new IllegalArgumentException("Para informar o morador, informe também o apartamento.");
+        }
         if (apartamento != null) {
-            usuarioRepository.listarMoradoresAtivosDaUnidade(apartamento.getId()).stream()
-                    .findFirst()
-                    .ifPresent(encomenda::setMorador);
+            var moradores = usuarioRepository.listarMoradoresAtivosDaUnidade(apartamento.getId());
+            if (dados.moradorId() != null) {
+                encomenda.setMorador(moradores.stream()
+                        .filter(m -> m.getId().equals(dados.moradorId()))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("O morador informado não é um morador ativo desta unidade.")));
+            } else {
+                moradores.stream().findFirst().ifPresent(encomenda::setMorador);
+            }
         }
 
         return EncomendaResponseDTO.from(encomendaRepository.save(encomenda));

@@ -177,7 +177,7 @@ class EncomendaServiceTest {
         when(usuarioRepository.listarMoradoresAtivosDaUnidade(unidade101.getId())).thenReturn(List.of(morador));
         when(encomendaRepository.save(any(Encomenda.class))).thenAnswer(i -> i.getArgument(0));
 
-        var resposta = service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), " BR123 ", "caixa"), auth(porteiro));
+        var resposta = service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), " BR123 ", "caixa", null), auth(porteiro));
 
         assertEquals("AGUARDANDO RETIRADA", resposta.status());
         assertEquals("BR123", resposta.codigoIdentificacao());
@@ -196,7 +196,7 @@ class EncomendaServiceTest {
         when(usuarioRepository.listarMoradoresAtivosDaUnidade(unidade102.getId())).thenReturn(List.of());
         when(encomendaRepository.save(any(Encomenda.class))).thenAnswer(i -> i.getArgument(0));
 
-        var resposta = service.registrarRecebimento(new RegistroEncomendaDTO(unidade102.getId(), "BR9", null), auth(porteiro));
+        var resposta = service.registrarRecebimento(new RegistroEncomendaDTO(unidade102.getId(), "BR9", null, null), auth(porteiro));
 
         assertNull(resposta.moradorNome());
         assertEquals("102", resposta.apartamentoNumero());
@@ -205,14 +205,14 @@ class EncomendaServiceTest {
     @Test
     void recebimentoSemCodigoEhRecusado() {
         assertThrows(IllegalArgumentException.class,
-                () -> service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), " ", null), auth(porteiro)));
+                () -> service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), " ", null, null), auth(porteiro)));
         verify(encomendaRepository, never()).save(any());
     }
 
     @Test
     void moradorNaoRegistraNemDaBaixa() {
         assertThrows(SecurityException.class,
-                () -> service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), "BR1", null), auth(morador)));
+                () -> service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), "BR1", null, null), auth(morador)));
         assertThrows(SecurityException.class, () -> service.registrarRetirada(UUID.randomUUID(), retirada(), auth(morador)));
         verifyNoInteractions(encomendaRepository);
     }
@@ -223,7 +223,7 @@ class EncomendaServiceTest {
         for (var perfil : List.of("ADMIN", "Administrador")) {
             var admin = usuario(perfil, "Admin", null);
             assertThrows(SecurityException.class,
-                    () -> service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), "BR1", null), auth(admin)));
+                    () -> service.registrarRecebimento(new RegistroEncomendaDTO(unidade101.getId(), "BR1", null, null), auth(admin)));
             assertThrows(SecurityException.class, () -> service.registrarRetirada(UUID.randomUUID(), retirada(), auth(admin)));
         }
         verifyNoInteractions(encomendaRepository);
@@ -262,7 +262,7 @@ class EncomendaServiceTest {
         when(usuarioRepository.findById(porteiro.getId())).thenReturn(Optional.of(porteiro));
         when(encomendaRepository.save(any(Encomenda.class))).thenAnswer(i -> i.getArgument(0));
 
-        var resposta = service.registrarRecebimento(new RegistroEncomendaDTO(null, " BR999XX ", "Caixa marrom, nome Maria"), auth(porteiro));
+        var resposta = service.registrarRecebimento(new RegistroEncomendaDTO(null, " BR999XX ", "Caixa marrom, nome Maria", null), auth(porteiro));
 
         assertTrue(resposta.semDestinatario());
         assertNull(resposta.apartamentoId());
