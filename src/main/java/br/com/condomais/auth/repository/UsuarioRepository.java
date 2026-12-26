@@ -32,4 +32,12 @@ public interface UsuarioRepository extends JpaRepository<Usuario, UUID> {
     @Query("select u from Usuario u where u.apartamento.id = :apartamentoId and (u.status is null or u.status <> 'INATIVO') " +
             "order by case when u.vinculo = 'PROPRIETARIO' then 0 else 1 end, u.nome")
     List<Usuario> listarMoradoresAtivosDaUnidade(@Param("apartamentoId") UUID apartamentoId);
+
+    // Possíveis destinatários de encomenda do condomínio (leitura de etiqueta): a mesma regra de
+    // listarMoradoresAtivosDaUnidade (ativo e com unidade; inclui o ADMIN que mora no condomínio), para todas as unidades.
+    // Uma consulta só: unidade e torre vêm junto (sem N+1). A torre é opcional (EDIFICIO e HORIZONTAL).
+    @Query("select u from Usuario u join fetch u.apartamento a left join fetch a.torre " +
+            "where a.condominio.id = :condominioId and (u.status is null or u.status <> 'INATIVO') " +
+            "order by u.nome")
+    List<Usuario> listarDestinatariosAtivosDoCondominio(@Param("condominioId") UUID condominioId);
 }
